@@ -1,0 +1,116 @@
+import telebot
+import random
+import time
+import json
+from flask import Flask
+from threading import Thread
+
+TOKEN = "8542843825:AAE-kh-NnZVjLzUz1thteuBpqmuIJRtcjR4"
+bot = telebot.TeleBot(TOKEN)
+
+# --- حفظ واسترجاع البيانات ---
+def load_data():
+    try:
+        with open("data.json", "r") as f:
+            return json.load(f)
+    except:
+        return {}
+
+def save_data():
+    with open("data.json", "w") as f:
+        json.dump(users, f)
+
+users = load_data()
+last_gift = {}
+last_spin = {}
+
+# --- أوامر البوت ---
+@bot.message_handler(commands=['start'])
+def start(message):
+    user_id = str(message.from_user.id)
+    ref = None
+    parts = message.text.split()
+    if len(parts) > 1:
+        ref = parts[1]
+
+    if user_id not in users:
+        users[user_id] = {"points": 0}
+        save_data()
+        if ref and ref.isdigit() and ref in users and ref != user_id:
+            users[ref]["points"] += 2000
+            save_data()
+            bot.send_message(ref, "🎉 تمت إضافة 2000 نقطة بسبب إحالة جديدة!")
+
+    bot.send_message(message.chat.id,
+        f"👋 مرحبًا {message.from_user.first_name}!\n"
+        f"رصيدك الحالي: {users[user_id]['points']} نقطة 💰\n\n"
+        f"🎁 /gift - الهدية اليومية (200 نقطة)\n"
+        f"🎡 /spin - عجلة الحظ (مرة كل 24 ساعة)\n"
+        f"👥 /referral - رابط الإحالة (2000 نقطة لكل صديق)\n"
+        f"📢 /promote - تمويل قناتك (خصم 15 نقطة)")
+
+# --- الهدية اليومية ---
+@bot.message_handler(commands=['gift'])
+def gift(message):
+    user_id = str(message.from_user.id)
+    now = time.time()
+    if user_id not in last_gift or now - last_gift[user_id] > 86400:
+        users[user_id]["points"] += 200
+        last_gift[user_id] = now
+        save_data()
+        bot.send_message(message.chat.id, "🎁 حصلت على 200 نقطة كهدية يومية!")
+    else:
+        bot.send_message(message.chat.id, "⏳ لقد أخذت الهدية اليوم، جرب غدًا.")
+
+# --- عجلة الحظ ---
+@bot.message_handler(commands=['spin'])
+def spin(message):
+    user_id = str(message.from_user.id)
+    now = time.time()
+    if user_id not in last_spin or now - last_spin[user_id] > 86400:
+        prizes = [1, 4, 9, 10, 22, 34]
+        result = random.choice(prizes)
+        users[user_id]["points"] += result
+        last_spin[user_id] = now
+        save_data()
+        bot.send_message(message.chat.id, f"🎡 النتيجة: {result} نقطة 🎉\nرصيدك الآن: {users[user_id]['points']}")
+    else:
+        bot.send_message(message.chat.id, "⏳ استخدمت عجلة الحظ اليوم، جرب غدًا!")
+
+# --- رابط الإحالة ---
+@bot.message_handler(commands=['referral'])
+def referral(message):
+    user_id = str(message.from_user.id)
+    bot.send_message(message.chat.id,
+        f"👥 رابط إحالتك:\nhttps://t.me/اسم_بوتك?start={user_id}\n"
+        f"كل صديق يسجل عبرك يمنحك 2000 نقطة!")
+
+# --- تمويل القناة ---
+@bot.message_handler(commands=['promote'])
+def promote(message):
+    user_id = str(message.from_user.id)
+    if users[user_id]["points"] >= 15:
+        users[user_id]["points"] -= 15
+        save_data()
+        bot.send_message(message.chat.id, "✅ تم خصم 15 نقطة لتمويل قناتك.")
+    else:
+        bot.send_message(message.chat.id, "❌ لا تملك نقاط كافية (تحتاج 15).")
+
+# --- تشغيل بوت الويب للبقاء شغال في Replit ---
+app = Flask('')
+
+@app.route('/')
+def home():
+    return "🤖 البوت يعمل!"
+
+def run():
+    app.run(host='0.0.0.0', port=8080)
+
+def keep_alive():
+    t = Thread(target=run)
+    t.start()
+
+keep_alive()
+
+print("🤖 البوت يعمل الآن...")
+bot.infinity_polling()
